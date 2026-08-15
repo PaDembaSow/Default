@@ -308,3 +308,7 @@ textarea{resize:vertical;line-height:1.5}
   .f-titre h1{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   @page{size:A4;margin:14mm}
 }
+
+/* ── Acomptes & rattachement des documents ────────────────────── */
+.badge-acompte{background:#e6f4ea;color:#146c43}
+.lien{font-size:10.5px;color:var(--ink-mute);font-family:var(--font);margin-top:2px}

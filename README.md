@@ -24,10 +24,27 @@ défaut, à changer si vous facturez dans une autre monnaie ou à un autre taux.
 
 ## Ce que fait l'application
 
-**Documents** — factures, devis et avoirs, avec numérotation automatique
-(`FA-2026-0001`, `DE-2026-0001`), statut de suivi (brouillon / envoyé / payé / annulé),
-duplication, et conversion d'un devis en facture en un clic.
+**Documents** — devis, factures, factures d'acompte et avoirs, avec numérotation
+automatique par série (`DE-2026-0001`, `AC-2026-0001`, `FA-2026-0001`), statut de suivi
+(brouillon / envoyé / payé / annulé) et duplication.
 Le tableau de bord affiche le CA HT de l'année, le reste à encaisser et les devis en cours.
+
+**Du devis à la facture, avec acomptes** — le bouton ➜ sur une ligne de devis ouvre
+l'assistant de facturation, qui propose trois sorties :
+
+| Choix | Ce qu'il produit |
+|---|---|
+| Facture d'acompte | Un acompte en pourcentage (30 %, 50 %…) ou en montant à encaisser, avec la TVA ventilée comme sur le devis |
+| Facture de solde | Toutes les lignes du devis, dont sont déduits les acomptes déjà facturés, nommément et à la date près |
+| Facture complète | La totalité en une seule fois |
+
+Le devis d'origine reste intact et peut donner lieu à plusieurs acomptes successifs.
+Chaque document rappelle son devis d'origine dans la liste (`↳ DE-2026-0001`), et le
+devis indique combien de factures lui sont rattachées.
+
+Le chiffre d'affaires ne compte jamais deux fois la même vente : la facture de solde
+n'apporte au CA que ce qui n'a pas déjà été facturé en acompte. La somme des acomptes
+et du solde retombe exactement sur le total du devis, au franc près.
 
 **Catalogue** — 60 articles de départ avec référence, famille, unité de vente
 (plaque, barre, sac, boîte, rouleau…), prix HT en FCFA, taux de TVA et stock.
@@ -61,6 +78,10 @@ légales en pied de page.
 | `Ctrl` / `Cmd` + `S` | Enregistrer le document en cours d'édition |
 | `↓` `↑` puis `Entrée` | Naviguer et valider dans la recherche d'articles |
 | `Échap` | Fermer la fenêtre ou l'aperçu |
+
+Le champ *Acompte encaissé au comptoir* de l'onglet Édition sert aux règlements partiels
+en espèces sur une vente directe ; il est distinct des **factures d'acompte**, qui sont
+de vrais documents numérotés et déductibles du solde.
 
 ## Sauvegardes
 

@@ -27,6 +27,8 @@ const SOCIETE_DEFAUT = {
   prochainFacture: 1,
   prefixeDevis: 'DE',
   prochainDevis: 1,
+  prefixeAcompte: 'AC',
+  prochainAcompte: 1,
   tvaDefaut: 18,
   delaiPaiement: 30,
   validiteDevis: 30,
@@ -215,6 +217,12 @@ function calculerTotaux(doc) {
   const totalTTC = arrondir(totalHT + totalTVA);
   const acompte = nb(doc.acompte);
 
+  /* Factures d'acompte déjà émises sur ce dossier, déduites du solde dû. */
+  const deductions = doc.deductions || [];
+  const deductionHT = arrondir(deductions.reduce((s, d) => s + nb(d.ht), 0));
+  const deductionTVA = arrondir(deductions.reduce((s, d) => s + nb(d.tva), 0));
+  const deductionTTC = arrondir(deductions.reduce((s, d) => s + nb(d.ttc), 0));
+
   return {
     brutHT: arrondir(brutHT),
     remiseMontant: arrondir(brutHT * remiseGlob / 100),
@@ -222,16 +230,36 @@ function calculerTotaux(doc) {
     totalHT, totalTVA, totalTTC,
     detailTVA,
     acompte,
-    netAPayer: arrondir(totalTTC - acompte)
+    deductions, deductionHT, deductionTVA, deductionTTC,
+    /* Chiffre d'affaires réellement porté par ce document, une fois retirés
+       les acomptes déjà facturés : évite de compter deux fois la même vente. */
+    caHT: arrondir(totalHT - deductionHT),
+    netAPayer: arrondir(totalTTC - acompte - deductionTTC)
   };
 }
 
 /* ═══════════════════════════════════════════════════════════════════
    VUE DOCUMENTS
    ═══════════════════════════════════════════════════════════════════ */
-const LIB_TYPE = { facture: 'Facture', devis: 'Devis', avoir: 'Avoir' };
-const LIB_NOUVEAU = { facture: 'Nouvelle facture', devis: 'Nouveau devis', avoir: 'Nouvel avoir' };
-const LIB_ENREGISTRE = { facture: 'enregistrée', devis: 'enregistré', avoir: 'enregistré' };
+const LIB_TYPE = { facture: 'Facture', devis: 'Devis', acompte: "Facture d'acompte", avoir: 'Avoir' };
+const LIB_COURT = { facture: 'Facture', devis: 'Devis', acompte: 'Acompte', avoir: 'Avoir' };
+const LIB_NOUVEAU = {
+  facture: 'Nouvelle facture', devis: 'Nouveau devis',
+  acompte: "Nouvelle facture d'acompte", avoir: 'Nouvel avoir'
+};
+const LIB_ENREGISTRE = { facture: 'enregistrée', devis: 'enregistré', acompte: 'enregistrée', avoir: 'enregistré' };
+/* Les documents d'acompte et de solde sont rattachés à leur devis d'origine. */
+function documentsLies(origineId) {
+  return state.documents.filter(d => d.origineId === origineId);
+}
+function acomptesEmis(devis) {
+  return state.documents
+    .filter(d => d.origineId === devis.id && d.type === 'acompte' && d.statut !== 'annule')
+    .sort((a, b) => (a.dateEmission || '').localeCompare(b.dateEmission || ''));
+}
+function docParNumero(numero) {
+  return state.documents.find(d => d.numero === numero);
+}
 const LIB_STATUT = { brouillon: 'Brouillon', envoye: 'Envoyé', paye: 'Payé', annule: 'Annulé' };
 
 function docsFiltres() {
@@ -254,19 +282,27 @@ function rendreDocuments() {
   const tb = $('#tableDocs tbody');
   tb.innerHTML = liste.map(d => {
     const t = calculerTotaux(d);
+    const origine = d.origineId ? state.documents.find(x => x.id === d.origineId) : null;
+    const enfants = d.type === 'devis' ? documentsLies(d.id) : [];
+    const lien = origine
+      ? `<div class="lien">↳ ${esc(origine.numero)}</div>`
+      : enfants.length
+        ? `<div class="lien">${enfants.length} facture${enfants.length > 1 ? 's' : ''} liée${enfants.length > 1 ? 's' : ''}</div>`
+        : '';
     return `<tr>
-      <td class="mono">${esc(d.numero || '—')}</td>
-      <td><span class="badge badge-${d.type}">${LIB_TYPE[d.type]}</span></td>
+      <td class="mono">${esc(d.numero || '—')}${lien}</td>
+      <td><span class="badge badge-${d.type}">${LIB_COURT[d.type]}${d.type === 'acompte' && d.pourcentageAcompte ? ' ' + qte(d.pourcentageAcompte) + ' %' : ''}</span></td>
       <td>${dateFr(d.dateEmission)}</td>
       <td>${esc(d.client.nom || 'Client de passage')}</td>
       <td class="num">${mnt(t.totalHT)}</td>
-      <td class="num"><strong>${mnt(t.totalTTC)}</strong></td>
+      <td class="num"><strong>${mnt(t.totalTTC)}</strong>${
+        t.netAPayer !== t.totalTTC ? `<div class="lien">net à payer ${mnt(t.netAPayer)}</div>` : ''}</td>
       <td><span class="badge badge-${d.statut}">${LIB_STATUT[d.statut]}</span></td>
       <td class="ta-r">
         <button class="icon-btn" data-act="ouvrir" data-id="${d.id}" title="Modifier">✎</button>
         <button class="icon-btn" data-act="apercu" data-id="${d.id}" title="Aperçu / PDF">🖨</button>
         <button class="icon-btn" data-act="dupliquer" data-id="${d.id}" title="Dupliquer">⧉</button>
-        ${d.type === 'devis' ? `<button class="icon-btn" data-act="convertir" data-id="${d.id}" title="Convertir en facture">➜</button>` : ''}
+        ${d.type === 'devis' ? `<button class="icon-btn" data-act="facturer" data-id="${d.id}" title="Facturer : acompte, solde ou facture complète">➜</button>` : ''}
         <button class="icon-btn danger" data-act="supprimer" data-id="${d.id}" title="Supprimer">🗑</button>
       </td>
     </tr>`;
@@ -277,8 +313,9 @@ function rendreDocuments() {
 
 function rendreKpis() {
   const annee = new Date().getFullYear().toString();
-  const factures = state.documents.filter(d => d.type === 'facture' && (d.dateEmission || '').startsWith(annee) && d.statut !== 'annule');
-  const ca = factures.reduce((s, d) => s + calculerTotaux(d).totalHT, 0);
+  const factures = state.documents.filter(d => ['facture', 'acompte'].includes(d.type)
+    && (d.dateEmission || '').startsWith(annee) && d.statut !== 'annule');
+  const ca = factures.reduce((s, d) => s + calculerTotaux(d).caHT, 0);
   const impayes = factures.filter(d => d.statut !== 'paye')
     .reduce((s, d) => s + calculerTotaux(d).netAPayer, 0);
   const devisEnCours = state.documents.filter(d => d.type === 'devis' && ['brouillon', 'envoye'].includes(d.statut));
@@ -300,7 +337,7 @@ $('#tableDocs').addEventListener('click', e => {
   if (act === 'ouvrir') ouvrirDocument(doc.id);
   if (act === 'apercu') afficherApercu(doc);
   if (act === 'dupliquer') dupliquer(doc);
-  if (act === 'convertir') convertirEnFacture(doc);
+  if (act === 'facturer') ouvrirAssistantFacturation(doc);
   if (act === 'supprimer') {
     if (confirm(`Supprimer définitivement ${doc.numero || 'ce document'} ?`)) {
       state.documents = state.documents.filter(d => d.id !== doc.id);
@@ -325,25 +362,155 @@ function dupliquer(doc) {
   toast('Document dupliqué');
 }
 
-function convertirEnFacture(devis) {
+/* ─── Facturation d'un devis : complète, acompte ou solde ──────── */
+function ouvrirAssistantFacturation(devis) {
+  const t = calculerTotaux(devis);
+  const acomptes = acomptesEmis(devis);
+  const dejaTTC = acomptes.reduce((s, a) => s + calculerTotaux(a).totalTTC, 0);
+  const resteTTC = arrondir(t.totalTTC - dejaTTC);
+
+  const listeAcomptes = acomptes.length
+    ? `<div class="metre-result"><table>
+         <tr><td colspan="2"><strong>Acomptes déjà facturés</strong></td></tr>
+         ${acomptes.map(a => `<tr><td>${esc(a.numero)} du ${dateFr(a.dateEmission)}${a.statut === 'paye' ? ' · payé' : ''}</td><td>${mnt(calculerTotaux(a).totalTTC)}</td></tr>`).join('')}
+         <tr><td>Reste à facturer</td><td>${mnt(resteTTC)}</td></tr>
+       </table></div>`
+    : '<p class="hint">Aucun acompte facturé sur ce devis pour le moment.</p>';
+
+  ouvrirModale(`Facturer le devis ${devis.numero}`, `
+    <p class="hint">Total du devis : <strong>${mnt(t.totalTTC)}</strong> TTC pour ${esc(devis.client.nom || 'client de passage')}.
+    Le devis reste conservé tel quel.</p>
+    <div class="form-grid">
+      <label class="col-2">Type de facture à établir
+        <select id="fbMode">
+          <option value="acompte">Facture d'acompte (paiement partiel à la commande)</option>
+          <option value="solde">Facture de solde (déduit les acomptes déjà facturés)</option>
+          <option value="complete">Facture complète (totalité en une seule fois)</option>
+        </select>
+      </label>
+      <label id="fbBlocPct">Pourcentage de l'acompte (%)
+        <input type="number" id="fbPct" min="1" max="100" step="5" value="30">
+      </label>
+      <label id="fbBlocMontant">ou montant TTC souhaité
+        <input type="number" id="fbMontant" min="0" step="1" placeholder="laisser vide">
+      </label>
+    </div>
+    <div id="fbApercu" class="metre-result"></div>
+    ${listeAcomptes}`, () => {
+    const mode = $('#fbMode').value;
+    if (mode === 'acompte') {
+      const pct = pourcentageAcompte(t.totalTTC);
+      if (pct <= 0 || pct > 100) { toast('Pourcentage invalide (entre 1 et 100)'); return false; }
+      creerDepuisDevis(devis, 'acompte', pct);
+    } else {
+      if (mode === 'solde' && !acomptes.length &&
+          !confirm("Aucun acompte n'a été facturé : la facture de solde portera la totalité du devis. Continuer ?")) return false;
+      creerDepuisDevis(devis, mode, 0);
+    }
+    return true;
+  }, 'Établir la facture');
+
+  const majAffichage = () => {
+    const mode = $('#fbMode').value;
+    const estAcompte = mode === 'acompte';
+    $('#fbBlocPct').style.display = estAcompte ? '' : 'none';
+    $('#fbBlocMontant').style.display = estAcompte ? '' : 'none';
+    if (estAcompte) {
+      const pct = pourcentageAcompte(t.totalTTC);
+      const ta = totauxAcompte(devis, pct);
+      $('#fbApercu').innerHTML = `<table>
+        <tr><td>Acompte de ${qte(arrondir(pct))} % — montant HT</td><td>${mnt(ta.totalHT)}</td></tr>
+        <tr><td>TVA</td><td>${mnt(ta.totalTVA)}</td></tr>
+        <tr><td><strong>À encaisser TTC</strong></td><td><strong>${mnt(ta.totalTTC)}</strong></td></tr>
+        <tr><td>Restera à facturer</td><td>${mnt(arrondir(t.totalTTC - dejaTTC - ta.totalTTC))}</td></tr></table>`;
+    } else if (mode === 'solde') {
+      $('#fbApercu').innerHTML = `<table>
+        <tr><td>Total du devis</td><td>${mnt(t.totalTTC)}</td></tr>
+        <tr><td>Acomptes déduits</td><td>− ${mnt(dejaTTC)}</td></tr>
+        <tr><td><strong>Net à payer sur le solde</strong></td><td><strong>${mnt(resteTTC)}</strong></td></tr></table>`;
+    } else {
+      $('#fbApercu').innerHTML = `<table><tr><td><strong>Net à payer</strong></td><td><strong>${mnt(t.totalTTC)}</strong></td></tr></table>`;
+    }
+  };
+  ['#fbMode', '#fbPct', '#fbMontant'].forEach(s => $(s).addEventListener('input', majAffichage));
+  majAffichage();
+}
+
+/* Le montant saisi, s'il est renseigné, prime sur le pourcentage. */
+function pourcentageAcompte(totalTTC) {
+  const montant = nb($('#fbMontant').value);
+  if ($('#fbMontant').value.trim() !== '' && montant > 0 && totalTTC > 0) {
+    return Math.min(100, montant / totalTTC * 100);
+  }
+  return nb($('#fbPct').value);
+}
+
+/* Lignes d'une facture d'acompte : une par taux de TVA du devis, pour que
+   la ventilation de TVA de l'acompte reflète celle de la commande. */
+function lignesAcompte(devis, pct) {
+  const t = calculerTotaux(devis);
+  return t.detailTVA.map(v => ({
+    ref: 'ACOMPTE',
+    designation: `Acompte de ${qte(arrondir(pct))} % sur le devis ${devis.numero} du ${dateFr(devis.dateEmission)}`
+      + (t.detailTVA.length > 1 ? ` — part soumise à TVA ${qte(v.taux)} %` : ''),
+    unite: 'forfait', qte: 1,
+    puHT: arrondir(v.base * pct / 100),
+    remise: 0, tva: v.taux
+  }));
+}
+
+/* Totaux réels de l'acompte, arrondis compris : l'aperçu affiche ainsi
+   exactement les montants qui figureront sur la facture. */
+function totauxAcompte(devis, pct) {
+  return calculerTotaux({ lignes: lignesAcompte(devis, pct), remiseGlobale: 0, port: 0, consigne: 0 });
+}
+
+function creerDepuisDevis(devis, mode, pct) {
   const f = JSON.parse(JSON.stringify(devis));
   f.id = uid();
-  f.type = 'facture';
   f.numero = '';
   f.statut = 'brouillon';
   f.dateEmission = aujourdhui();
+  f.dateLivraison = devis.dateLivraison || aujourdhui();
   f.echeance = plusJours(f.dateEmission, state.societe.delaiPaiement);
-  f.reference = devis.numero ? `Suite au devis ${devis.numero}` : f.reference;
+  f.origineId = devis.id;
+  f.deductions = [];
+  f.acompte = 0;
   f.creeLe = Date.now();
+
+  if (mode === 'acompte') {
+    f.type = 'acompte';
+    f.pourcentageAcompte = arrondir(pct);
+    f.remiseGlobale = 0; f.port = 0; f.consigne = 0;
+    f.lignes = lignesAcompte(devis, pct);
+    f.reference = `Acompte sur devis ${devis.numero}`;
+    f.notes = `Cet acompte sera déduit de la facture de solde du devis ${devis.numero}.`;
+  } else {
+    f.type = 'facture';
+    if (mode === 'solde') {
+      f.reference = `Solde du devis ${devis.numero}`;
+      f.deductions = acomptesEmis(devis).map(a => {
+        const ta = calculerTotaux(a);
+        return { numero: a.numero, date: a.dateEmission, ht: ta.totalHT, tva: ta.totalTVA, ttc: ta.totalTTC };
+      });
+    } else {
+      f.reference = `Suite au devis ${devis.numero}`;
+    }
+  }
+
   state.documents.push(f);
   sauver();
   ouvrirDocument(f.id);
-  toast('Devis converti en facture');
+  toast(mode === 'acompte' ? "Facture d'acompte créée" : mode === 'solde' ? 'Facture de solde créée' : 'Facture créée');
 }
 
 /* ═══════════════════════════════════════════════════════════════════
    ÉDITEUR
    ═══════════════════════════════════════════════════════════════════ */
+function delaiDuType(type) {
+  return type === 'devis' ? state.societe.validiteDevis : state.societe.delaiPaiement;
+}
+
 function documentVide(type) {
   const d = aujourdhui();
   return {
@@ -352,7 +519,7 @@ function documentVide(type) {
     numero: '',
     dateEmission: d,
     dateLivraison: d,
-    echeance: plusJours(d, type === 'devis' ? state.societe.validiteDevis : state.societe.delaiPaiement),
+    echeance: plusJours(d, delaiDuType(type)),
     statut: 'brouillon',
     reglement: 'Carte bancaire',
     reference: '',
@@ -364,6 +531,8 @@ function documentVide(type) {
     port: 0,
     consigne: 0,
     notes: '',
+    origineId: '',
+    deductions: [],
     creeLe: Date.now()
   };
 }
@@ -451,16 +620,10 @@ function lireEditeur() {
 ['#docRemise', '#docAcompte', '#docPort', '#docConsigne'].forEach(s =>
   $(s).addEventListener('input', () => { lireEditeur(); majTotaux(); }));
 
-$('#docType').addEventListener('change', () => {
-  const t = $('#docType').value;
+['#docType', '#docDate'].forEach(sel => $(sel).addEventListener('change', () => {
   $('#docEcheance').value = plusJours($('#docDate').value || aujourdhui(),
-    t === 'devis' ? state.societe.validiteDevis : state.societe.delaiPaiement);
-});
-$('#docDate').addEventListener('change', () => {
-  const t = $('#docType').value;
-  $('#docEcheance').value = plusJours($('#docDate').value || aujourdhui(),
-    t === 'devis' ? state.societe.validiteDevis : state.societe.delaiPaiement);
-});
+    delaiDuType($('#docType').value));
+}));
 
 /* ─── Lignes ───────────────────────────────────────────────────── */
 function rendreLignes() {
@@ -603,22 +766,24 @@ boiteSugg.addEventListener('click', e => {
 /* ─── Totaux dans l'éditeur ────────────────────────────────────── */
 function majTotaux() {
   const t = calculerTotaux(docCourant);
+  const ajustements = t.remiseMontant || t.port || t.consigne;
   const lignesTVA = t.detailTVA.map(v =>
     `<tr class="sub"><td>TVA ${qte(v.taux)} % sur ${mnt(v.base)}</td><td>${mnt(v.montant)}</td></tr>`).join('');
 
   $('#cardTotaux').innerHTML = `
     <h2>Totaux</h2>
     <table>
-      <tr><td>Sous-total HT</td><td>${mnt(t.brutHT)}</td></tr>
+      <tr><td>${ajustements ? 'Sous-total HT' : 'Total HT'}</td><td>${mnt(t.brutHT)}</td></tr>
       ${t.remiseMontant ? `<tr class="sub"><td>Remise globale (${qte(docCourant.remiseGlobale)} %)</td><td>− ${mnt(t.remiseMontant)}</td></tr>` : ''}
       ${t.port ? `<tr class="sub"><td>Livraison / port HT</td><td>${mnt(t.port)}</td></tr>` : ''}
       ${t.consigne ? `<tr class="sub"><td>Consigne palettes</td><td>${mnt(t.consigne)}</td></tr>` : ''}
-      <tr class="sep"><td>Total HT</td><td>${mnt(t.totalHT)}</td></tr>
+      ${ajustements ? `<tr class="sep"><td>Net HT</td><td>${mnt(t.totalHT)}</td></tr>` : ''}
       ${lignesTVA}
       <tr><td>Total TVA</td><td>${mnt(t.totalTVA)}</td></tr>
       <tr class="grand"><td>Total TTC</td><td>${mnt(t.totalTTC)}</td></tr>
-      ${t.acompte ? `<tr class="sub"><td>Acompte versé</td><td>− ${mnt(t.acompte)}</td></tr>
-      <tr class="sep"><td><strong>Net à payer</strong></td><td><strong>${mnt(t.netAPayer)}</strong></td></tr>` : ''}
+      ${t.deductions.map(dd => `<tr class="sub"><td>Acompte ${esc(dd.numero)} du ${dateFr(dd.date)}</td><td>− ${mnt(dd.ttc)}</td></tr>`).join('')}
+      ${t.acompte ? `<tr class="sub"><td>Acompte versé au comptoir</td><td>− ${mnt(t.acompte)}</td></tr>` : ''}
+      ${(t.acompte || t.deductionTTC) ? `<tr class="sep"><td><strong>Net à payer</strong></td><td><strong>${mnt(t.netAPayer)}</strong></td></tr>` : ''}
     </table>`;
 }
 
@@ -631,8 +796,8 @@ function enregistrerDocument(silencieux) {
 
   if (!d.numero) {
     d.numero = genererNumero(d.type);
-    if (d.type === 'devis') state.societe.prochainDevis = nb(state.societe.prochainDevis) + 1;
-    else state.societe.prochainFacture = nb(state.societe.prochainFacture) + 1;
+    const cpt = COMPTEURS[d.type] || COMPTEURS.facture;
+    state.societe[cpt.suivant] = nb(state.societe[cpt.suivant]) + 1;
   }
   // Enregistre le client dans la fiche liée s'il y en a une
   if (d.clientId) {
@@ -651,11 +816,19 @@ function enregistrerDocument(silencieux) {
   return d;
 }
 
+const COMPTEURS = {
+  devis: { prefixe: 'prefixeDevis', suivant: 'prochainDevis' },
+  acompte: { prefixe: 'prefixeAcompte', suivant: 'prochainAcompte' },
+  facture: { prefixe: 'prefixeFacture', suivant: 'prochainFacture' },
+  avoir: { prefixe: 'prefixeFacture', suivant: 'prochainFacture' }
+};
+
 function genererNumero(type) {
   const s = state.societe;
   const annee = new Date().getFullYear();
-  const prefixe = type === 'devis' ? s.prefixeDevis : s.prefixeFacture;
-  const n = type === 'devis' ? nb(s.prochainDevis) : nb(s.prochainFacture);
+  const cpt = COMPTEURS[type] || COMPTEURS.facture;
+  const prefixe = s[cpt.prefixe];
+  const n = nb(s[cpt.suivant]);
   const base = `${prefixe}-${annee}-${String(n).padStart(4, '0')}`;
   // Sécurité : évite les doublons si le compteur a été modifié à la main
   let candidat = base, k = n;
@@ -663,8 +836,7 @@ function genererNumero(type) {
     k++;
     candidat = `${prefixe}-${annee}-${String(k).padStart(4, '0')}`;
   }
-  if (type === 'devis') state.societe.prochainDevis = k;
-  else state.societe.prochainFacture = k;
+  state.societe[cpt.suivant] = k;
   return candidat;
 }
 
@@ -744,8 +916,8 @@ function rendreClients() {
 
   $('#tableClients tbody').innerHTML = liste.map(c => {
     const ca = state.documents
-      .filter(d => d.clientId === c.id && d.type === 'facture' && d.statut !== 'annule')
-      .reduce((s, d) => s + calculerTotaux(d).totalHT, 0);
+      .filter(d => d.clientId === c.id && ['facture', 'acompte'].includes(d.type) && d.statut !== 'annule')
+      .reduce((s, d) => s + calculerTotaux(d).caHT, 0);
     return `<tr>
       <td><strong>${esc(c.nom)}</strong></td>
       <td>${c.type === 'pro' ? 'Professionnel' : 'Particulier'}</td>
@@ -994,6 +1166,10 @@ function genererHTML(doc) {
   const t = calculerTotaux(doc);
   const estDevis = doc.type === 'devis';
   const estAvoir = doc.type === 'avoir';
+  const estAcompte = doc.type === 'acompte';
+  /* Le sous-total ne se distingue du net HT que s'il y a remise, transport
+     ou consigne : sans cela, une seule ligne suffit. */
+  const ajustements = t.remiseMontant || t.port || t.consigne;
 
   const adresseSociete = [
     s.adresse,
@@ -1046,7 +1222,7 @@ function genererHTML(doc) {
       ${adresseSociete}
     </div>
     <div class="f-titre">
-      <h1>${estAvoir ? 'Avoir' : estDevis ? 'Devis' : 'Facture'}</h1>
+      <h1>${estAvoir ? 'Avoir' : estDevis ? 'Devis' : estAcompte ? "Facture d'acompte" : 'Facture'}</h1>
       <div class="f-num">N° ${esc(doc.numero || '—')}</div>
       <div class="f-meta">
         <div><b>Date :</b> ${dateFr(doc.dateEmission)}</div>
@@ -1094,15 +1270,16 @@ function genererHTML(doc) {
     </div>
     <div class="f-totaux">
       <table>
-        <tr><td>Total HT</td><td>${mnt(t.brutHT)}</td></tr>
+        <tr><td>${ajustements ? 'Sous-total HT' : 'Total HT'}</td><td>${mnt(t.brutHT)}</td></tr>
         ${t.remiseMontant ? `<tr><td>Remise ${qte(doc.remiseGlobale)} %</td><td>− ${mnt(t.remiseMontant)}</td></tr>` : ''}
         ${t.port ? `<tr><td>Transport HT</td><td>${mnt(t.port)}</td></tr>` : ''}
         ${t.consigne ? `<tr><td>Consigne</td><td>${mnt(t.consigne)}</td></tr>` : ''}
-        <tr class="sep"><td>Net HT</td><td>${mnt(t.totalHT)}</td></tr>
+        ${ajustements ? `<tr class="sep"><td>Net HT</td><td>${mnt(t.totalHT)}</td></tr>` : ''}
         <tr><td>TVA</td><td>${mnt(t.totalTVA)}</td></tr>
         <tr class="ttc"><td>${estAvoir ? 'Total avoir TTC' : 'Total TTC'}</td><td>${mnt(t.totalTTC)}</td></tr>
-        ${t.acompte ? `<tr><td>Acompte versé</td><td>− ${mnt(t.acompte)}</td></tr>
-        <tr class="sep"><td><b>Net à payer</b></td><td><b>${mnt(t.netAPayer)}</b></td></tr>` : ''}
+        ${t.deductions.map(dd => `<tr><td>Acompte ${esc(dd.numero)}</td><td>− ${mnt(dd.ttc)}</td></tr>`).join('')}
+        ${t.acompte ? `<tr><td>Acompte versé</td><td>− ${mnt(t.acompte)}</td></tr>` : ''}
+        ${(t.acompte || t.deductionTTC) ? `<tr class="sep"><td><b>Net à payer</b></td><td><b>${mnt(t.netAPayer)}</b></td></tr>` : ''}
       </table>
     </div>
   </div>
@@ -1138,6 +1315,7 @@ const CHAMPS_SOCIETE = {
   '#stDevise': 'devise', '#stDecimales': 'decimales', '#stSignataire': 'signataire',
   '#stPrefFacture': 'prefixeFacture', '#stNumFacture': 'prochainFacture',
   '#stPrefDevis': 'prefixeDevis', '#stNumDevis': 'prochainDevis',
+  '#stPrefAcompte': 'prefixeAcompte', '#stNumAcompte': 'prochainAcompte',
   '#stTvaDefaut': 'tvaDefaut', '#stDelai': 'delaiPaiement',
   '#stValidite': 'validiteDevis', '#stEscompte': 'escompte', '#stMentions': 'mentions'
 };
@@ -1183,7 +1361,7 @@ chargerImage($('#stSignatureFichier'), 'signature');
 Object.entries(CHAMPS_SOCIETE).forEach(([sel, cle]) => {
   $(sel).addEventListener('input', () => {
     const v = $(sel).value;
-    state.societe[cle] = ['prochainFacture', 'prochainDevis', 'tvaDefaut', 'delaiPaiement', 'validiteDevis'].includes(cle)
+    state.societe[cle] = ['prochainFacture', 'prochainDevis', 'prochainAcompte', 'tvaDefaut', 'delaiPaiement', 'validiteDevis', 'decimales'].includes(cle)
       ? nb(v) : v;
     sauver();
     $('#brandName').textContent = state.societe.nom || 'Facturation';
