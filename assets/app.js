@@ -12,28 +12,53 @@ const SOCIETE_DEFAUT = {
   ville: '',
   tel: '',
   email: '',
-  siret: '',
-  rcs: '',
-  tvaIntra: '',
+  ninea: '',
+  rccm: '',
+  nif: '',
   forme: '',
-  iban: '',
-  bic: '',
+  banque: '',
+  compte: '',
   logo: '',
+  signature: '',
+  signataire: '',
+  devise: 'FCFA',
+  decimales: 0,
   prefixeFacture: 'FA',
   prochainFacture: 1,
   prefixeDevis: 'DE',
   prochainDevis: 1,
-  tvaDefaut: 20,
+  tvaDefaut: 18,
   delaiPaiement: 30,
   validiteDevis: 30,
-  escompte: 'Aucun escompte pour paiement anticipé.',
+  escompte: 'Prix nets, aucun escompte pour paiement anticipé.',
   mentions:
-    "Pénalités de retard : taux égal à trois fois le taux d'intérêt légal, exigibles le jour suivant la date de règlement figurant sur la facture, sans rappel préalable.\n" +
-    "Indemnité forfaitaire pour frais de recouvrement en cas de retard : 40 € (art. L441-10 et D441-5 du Code de commerce).\n" +
-    "Clause de réserve de propriété : les marchandises vendues demeurent la propriété du vendeur jusqu'au paiement intégral du prix.\n" +
+    "Pénalités de retard : 1,5 % du montant TTC par mois de retard, exigibles sans mise en demeure préalable à compter de la date d'échéance.\n" +
+    "Clause de réserve de propriété : les marchandises vendues demeurent la propriété du vendeur jusqu'au paiement intégral du prix (Acte uniforme OHADA portant organisation des sûretés).\n" +
     "Les marchandises voyagent aux risques et périls du destinataire. Réclamations à formuler sous 48 h après réception.\n" +
-    "Marchandises non reprises passé un délai de 15 jours ; aucun retour accepté sur produits déconditionnés ou commandés spécialement."
+    "Marchandises non reprises passé un délai de 15 jours ; aucun retour accepté sur produits déconditionnés ou commandés spécialement.\n" +
+    "Tout litige relève de la compétence exclusive des tribunaux du siège du vendeur."
 };
+
+/* Reprise des sauvegardes créées avant le passage au FCFA / OHADA. */
+function migrer(d) {
+  const s = d.societe || {};
+  if (s.siret !== undefined && !s.ninea) s.ninea = s.siret;
+  if (s.rcs !== undefined && !s.rccm) s.rccm = s.rcs;
+  if (s.tvaIntra !== undefined && !s.nif) s.nif = s.tvaIntra;
+  if (s.iban !== undefined && !s.compte) s.compte = s.iban;
+  if (s.bic !== undefined && !s.banque) s.banque = s.bic;
+  ['siret', 'rcs', 'tvaIntra', 'iban', 'bic'].forEach(k => delete s[k]);
+
+  const majClient = c => {
+    if (!c) return;
+    if (c.siret !== undefined && !c.ninea) c.ninea = c.siret;
+    if (c.tvaIntra !== undefined && !c.nif) c.nif = c.tvaIntra;
+    delete c.siret; delete c.tvaIntra;
+  };
+  (d.clients || []).forEach(majClient);
+  (d.documents || []).forEach(doc => majClient(doc.client));
+  return d;
+}
 
 /* ─── État ─────────────────────────────────────────────────────── */
 let state = charger();
@@ -44,7 +69,7 @@ function charger() {
   try {
     const brut = localStorage.getItem(CLE_STOCKAGE);
     if (brut) {
-      const d = JSON.parse(brut);
+      const d = migrer(JSON.parse(brut));
       d.societe = Object.assign({}, SOCIETE_DEFAUT, d.societe || {});
       d.produits = d.produits || [];
       d.clients = d.clients || [];
@@ -86,12 +111,24 @@ function nb(v) {
   const n = parseFloat(String(v).replace(',', '.'));
   return isFinite(n) ? n : 0;
 }
-function arrondir(n) {
-  return Math.round((n + Number.EPSILON) * 100) / 100;
+/* Arrondi à la précision de la devise : 0 décimale en FCFA, 2 en euro. */
+function decimales() {
+  const d = state && state.societe ? nb(state.societe.decimales) : 0;
+  return Math.max(0, Math.min(3, d));
 }
-const fmtEUR = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
+function arrondir(n) {
+  const f = Math.pow(10, decimales());
+  return Math.round(((n || 0) + Number.EPSILON) * f) / f;
+}
 const fmtNb = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
-function eur(n) { return fmtEUR.format(arrondir(n || 0)); }
+/* Montant formaté avec la devise du magasin (FCFA par défaut). */
+function mnt(n) {
+  const d = decimales();
+  const texte = new Intl.NumberFormat('fr-FR', {
+    minimumFractionDigits: d, maximumFractionDigits: d
+  }).format(arrondir(n));
+  return texte + ' ' + (state.societe.devise || 'FCFA');
+}
 function qte(n) { return fmtNb.format(n || 0); }
 function aujourdhui() { return new Date().toISOString().slice(0, 10); }
 
@@ -222,8 +259,8 @@ function rendreDocuments() {
       <td><span class="badge badge-${d.type}">${LIB_TYPE[d.type]}</span></td>
       <td>${dateFr(d.dateEmission)}</td>
       <td>${esc(d.client.nom || 'Client de passage')}</td>
-      <td class="num">${eur(t.totalHT)}</td>
-      <td class="num"><strong>${eur(t.totalTTC)}</strong></td>
+      <td class="num">${mnt(t.totalHT)}</td>
+      <td class="num"><strong>${mnt(t.totalTTC)}</strong></td>
       <td><span class="badge badge-${d.statut}">${LIB_STATUT[d.statut]}</span></td>
       <td class="ta-r">
         <button class="icon-btn" data-act="ouvrir" data-id="${d.id}" title="Modifier">✎</button>
@@ -248,9 +285,9 @@ function rendreKpis() {
   const mtDevis = devisEnCours.reduce((s, d) => s + calculerTotaux(d).totalTTC, 0);
 
   $('#kpis').innerHTML = `
-    <div class="kpi"><span>CA HT ${annee}</span><strong>${eur(ca)}</strong></div>
-    <div class="kpi"><span>Reste à encaisser</span><strong>${eur(impayes)}</strong></div>
-    <div class="kpi"><span>Devis en cours</span><strong>${devisEnCours.length} · ${eur(mtDevis)}</strong></div>
+    <div class="kpi"><span>CA HT ${annee}</span><strong>${mnt(ca)}</strong></div>
+    <div class="kpi"><span>Reste à encaisser</span><strong>${mnt(impayes)}</strong></div>
+    <div class="kpi"><span>Devis en cours</span><strong>${devisEnCours.length} · ${mnt(mtDevis)}</strong></div>
     <div class="kpi"><span>Factures ${annee}</span><strong>${factures.length}</strong></div>`;
 }
 
@@ -320,7 +357,7 @@ function documentVide(type) {
     reglement: 'Carte bancaire',
     reference: '',
     clientId: '',
-    client: { nom: '', adresse: '', cp: '', ville: '', siret: '', tvaIntra: '', tel: '', email: '' },
+    client: { nom: '', adresse: '', cp: '', ville: '', ninea: '', nif: '', tel: '', email: '' },
     lignes: [],
     remiseGlobale: 0,
     acompte: 0,
@@ -373,8 +410,8 @@ function remplirEditeur() {
   $('#cliAdresse').value = d.client.adresse;
   $('#cliCP').value = d.client.cp;
   $('#cliVille').value = d.client.ville;
-  $('#cliSiret').value = d.client.siret;
-  $('#cliTva').value = d.client.tvaIntra;
+  $('#cliNinea').value = d.client.ninea;
+  $('#cliNif').value = d.client.nif;
   $('#cliTel').value = d.client.tel;
   $('#cliEmail').value = d.client.email;
 
@@ -402,8 +439,8 @@ function lireEditeur() {
     adresse: $('#cliAdresse').value.trim(),
     cp: $('#cliCP').value.trim(),
     ville: $('#cliVille').value.trim(),
-    siret: $('#cliSiret').value.trim(),
-    tvaIntra: $('#cliTva').value.trim(),
+    ninea: $('#cliNinea').value.trim(),
+    nif: $('#cliNif').value.trim(),
     tel: $('#cliTel').value.trim(),
     email: $('#cliEmail').value.trim()
   };
@@ -439,7 +476,7 @@ function rendreLignes() {
       <td><input type="number" data-f="puHT" value="${l.puHT}" step="0.01" class="num"></td>
       <td><input type="number" data-f="remise" value="${l.remise}" step="1" min="0" max="100" class="num"></td>
       <td><input type="number" data-f="tva" value="${l.tva}" step="0.1" min="0" class="num"></td>
-      <td class="num"><strong>${eur(totalLigne)}</strong></td>
+      <td class="num"><strong>${mnt(totalLigne)}</strong></td>
       <td><button class="icon-btn danger" data-suppr="${i}" title="Supprimer">✕</button></td>
     </tr>`;
   }).join('');
@@ -455,7 +492,7 @@ $('#tableLignes').addEventListener('input', e => {
   const f = inp.dataset.f;
   l[f] = ['qte', 'puHT', 'remise', 'tva'].includes(f) ? nb(inp.value) : inp.value;
   const totalLigne = nb(l.qte) * nb(l.puHT) * (1 - nb(l.remise) / 100);
-  tr.querySelector('td.num strong').textContent = eur(totalLigne);
+  tr.querySelector('td.num strong').textContent = mnt(totalLigne);
   majTotaux();
 });
 
@@ -503,25 +540,51 @@ document.addEventListener('click', e => {
   if (!e.target.closest('.card-head')) boiteSugg.hidden = true;
 });
 
+/* Sans recherche saisie, déroule la totalité du catalogue classée par famille.
+   Avec une recherche, ne garde que les articles correspondants. */
 function afficherSuggestions() {
   const q = rechProduit.value.trim().toLowerCase();
   const mots = q.split(/\s+/).filter(Boolean);
   const res = state.produits.filter(p => {
     const hay = (p.ref + ' ' + p.designation + ' ' + p.famille).toLowerCase();
     return mots.every(m => hay.includes(m));
-  }).slice(0, 10);
+  });
 
-  if (!res.length) { boiteSugg.hidden = true; return; }
-  boiteSugg.innerHTML = res.map(p => `
-    <div class="sugg" data-id="${p.id}">
-      <div>
-        <div>${esc(p.designation)}</div>
-        <div class="sugg-ref">${esc(p.ref)} · ${esc(p.famille)} · ${esc(p.unite)}</div>
-      </div>
-      <div class="sugg-prix">${eur(p.puHT)}</div>
-    </div>`).join('');
+  if (!res.length) {
+    boiteSugg.innerHTML = '<div class="sugg-vide">Aucun article ne correspond. Utilisez « + Ligne libre » pour saisir un article hors catalogue.</div>';
+    boiteSugg.hidden = false;
+    return;
+  }
+
+  const familles = new Map();
+  res.sort((a, b) => a.famille.localeCompare(b.famille) || a.designation.localeCompare(b.designation))
+     .forEach(p => {
+       if (!familles.has(p.famille)) familles.set(p.famille, []);
+       familles.get(p.famille).push(p);
+     });
+
+  boiteSugg.innerHTML = Array.from(familles.entries()).map(([famille, articles]) => `
+    <div class="sugg-famille">${esc(famille)} <span>${articles.length}</span></div>
+    ${articles.map(p => `
+      <div class="sugg" data-id="${p.id}">
+        <div>
+          <div>${esc(p.designation)}</div>
+          <div class="sugg-ref">${esc(p.ref)} · ${p.unite === 'u' ? "vendu à l'unité" : 'vendu par ' + esc(p.unite)}${p.stock != null ? ' · stock ' + qte(p.stock) : ''}</div>
+        </div>
+        <div class="sugg-prix">${mnt(p.puHT)}</div>
+      </div>`).join('')}`).join('');
   boiteSugg.hidden = false;
+  boiteSugg.scrollTop = 0;
 }
+
+/* Bouton « Tout le catalogue » : ouvre ou referme la liste complète. */
+$('#btnToutCatalogue').addEventListener('click', () => {
+  if (!boiteSugg.hidden && !rechProduit.value) { boiteSugg.hidden = true; return; }
+  rechProduit.value = '';
+  suggIndex = -1;
+  afficherSuggestions();
+  rechProduit.focus();
+});
 
 boiteSugg.addEventListener('click', e => {
   const el = e.target.closest('.sugg');
@@ -541,21 +604,21 @@ boiteSugg.addEventListener('click', e => {
 function majTotaux() {
   const t = calculerTotaux(docCourant);
   const lignesTVA = t.detailTVA.map(v =>
-    `<tr class="sub"><td>TVA ${qte(v.taux)} % sur ${eur(v.base)}</td><td>${eur(v.montant)}</td></tr>`).join('');
+    `<tr class="sub"><td>TVA ${qte(v.taux)} % sur ${mnt(v.base)}</td><td>${mnt(v.montant)}</td></tr>`).join('');
 
   $('#cardTotaux').innerHTML = `
     <h2>Totaux</h2>
     <table>
-      <tr><td>Sous-total HT</td><td>${eur(t.brutHT)}</td></tr>
-      ${t.remiseMontant ? `<tr class="sub"><td>Remise globale (${qte(docCourant.remiseGlobale)} %)</td><td>− ${eur(t.remiseMontant)}</td></tr>` : ''}
-      ${t.port ? `<tr class="sub"><td>Livraison / port HT</td><td>${eur(t.port)}</td></tr>` : ''}
-      ${t.consigne ? `<tr class="sub"><td>Consigne palettes</td><td>${eur(t.consigne)}</td></tr>` : ''}
-      <tr class="sep"><td>Total HT</td><td>${eur(t.totalHT)}</td></tr>
+      <tr><td>Sous-total HT</td><td>${mnt(t.brutHT)}</td></tr>
+      ${t.remiseMontant ? `<tr class="sub"><td>Remise globale (${qte(docCourant.remiseGlobale)} %)</td><td>− ${mnt(t.remiseMontant)}</td></tr>` : ''}
+      ${t.port ? `<tr class="sub"><td>Livraison / port HT</td><td>${mnt(t.port)}</td></tr>` : ''}
+      ${t.consigne ? `<tr class="sub"><td>Consigne palettes</td><td>${mnt(t.consigne)}</td></tr>` : ''}
+      <tr class="sep"><td>Total HT</td><td>${mnt(t.totalHT)}</td></tr>
       ${lignesTVA}
-      <tr><td>Total TVA</td><td>${eur(t.totalTVA)}</td></tr>
-      <tr class="grand"><td>Total TTC</td><td>${eur(t.totalTTC)}</td></tr>
-      ${t.acompte ? `<tr class="sub"><td>Acompte versé</td><td>− ${eur(t.acompte)}</td></tr>
-      <tr class="sep"><td><strong>Net à payer</strong></td><td><strong>${eur(t.netAPayer)}</strong></td></tr>` : ''}
+      <tr><td>Total TVA</td><td>${mnt(t.totalTVA)}</td></tr>
+      <tr class="grand"><td>Total TTC</td><td>${mnt(t.totalTTC)}</td></tr>
+      ${t.acompte ? `<tr class="sub"><td>Acompte versé</td><td>− ${mnt(t.acompte)}</td></tr>
+      <tr class="sep"><td><strong>Net à payer</strong></td><td><strong>${mnt(t.netAPayer)}</strong></td></tr>` : ''}
     </table>`;
 }
 
@@ -625,8 +688,8 @@ $('#docClient').addEventListener('change', () => {
   $('#cliAdresse').value = c.adresse || '';
   $('#cliCP').value = c.cp || '';
   $('#cliVille').value = c.ville || '';
-  $('#cliSiret').value = c.siret || '';
-  $('#cliTva').value = c.tvaIntra || '';
+  $('#cliNinea').value = c.ninea || '';
+  $('#cliNif').value = c.nif || '';
   $('#cliTel').value = c.tel || '';
   $('#cliEmail').value = c.email || '';
 });
@@ -639,7 +702,7 @@ $('#btnNouveauClient').addEventListener('click', () => formulaireClient(null, c 
 $('#btnAjouterClient').addEventListener('click', () => formulaireClient(null, () => rendreClients()));
 
 function formulaireClient(client, apres) {
-  const c = client || { id: uid(), nom: '', type: 'pro', adresse: '', cp: '', ville: '', siret: '', tvaIntra: '', tel: '', email: '', notes: '' };
+  const c = client || { id: uid(), nom: '', type: 'pro', adresse: '', cp: '', ville: '', ninea: '', nif: '', tel: '', email: '', notes: '' };
   ouvrirModale(client ? 'Modifier le client' : 'Nouveau client', `
     <div class="form-grid">
       <label class="col-2">Nom / Raison sociale <input id="mcNom" value="${esc(c.nom)}"></label>
@@ -651,8 +714,8 @@ function formulaireClient(client, apres) {
       <label class="col-2">Adresse <input id="mcAdresse" value="${esc(c.adresse)}"></label>
       <label>Code postal <input id="mcCP" value="${esc(c.cp)}"></label>
       <label>Ville <input id="mcVille" value="${esc(c.ville)}"></label>
-      <label>SIRET <input id="mcSiret" value="${esc(c.siret)}"></label>
-      <label>N° TVA intracom. <input id="mcTva" value="${esc(c.tvaIntra)}"></label>
+      <label>NINEA <input id="mcNinea" value="${esc(c.ninea)}"></label>
+      <label>NIF / N° contribuable <input id="mcNif" value="${esc(c.nif)}"></label>
       <label class="col-2">E-mail <input id="mcEmail" type="email" value="${esc(c.email)}"></label>
       <label class="col-2">Notes internes <input id="mcNotes" value="${esc(c.notes || '')}"></label>
     </div>`, () => {
@@ -661,8 +724,8 @@ function formulaireClient(client, apres) {
     Object.assign(c, {
       nom, type: $('#mcType').value,
       adresse: $('#mcAdresse').value.trim(), cp: $('#mcCP').value.trim(),
-      ville: $('#mcVille').value.trim(), siret: $('#mcSiret').value.trim(),
-      tvaIntra: $('#mcTva').value.trim(), tel: $('#mcTel').value.trim(),
+      ville: $('#mcVille').value.trim(), ninea: $('#mcNinea').value.trim(),
+      nif: $('#mcNif').value.trim(), tel: $('#mcTel').value.trim(),
       email: $('#mcEmail').value.trim(), notes: $('#mcNotes').value.trim()
     });
     if (!client) state.clients.push(c);
@@ -676,7 +739,7 @@ function formulaireClient(client, apres) {
 function rendreClients() {
   const q = $('#rechClient').value.trim().toLowerCase();
   const liste = state.clients
-    .filter(c => !q || (c.nom + ' ' + c.ville + ' ' + c.tel + ' ' + c.siret).toLowerCase().includes(q))
+    .filter(c => !q || (c.nom + ' ' + c.ville + ' ' + c.tel + ' ' + c.ninea).toLowerCase().includes(q))
     .sort((a, b) => a.nom.localeCompare(b.nom));
 
   $('#tableClients tbody').innerHTML = liste.map(c => {
@@ -688,8 +751,8 @@ function rendreClients() {
       <td>${c.type === 'pro' ? 'Professionnel' : 'Particulier'}</td>
       <td>${esc(c.ville)}</td>
       <td>${esc(c.tel)}</td>
-      <td class="mono">${esc(c.siret)}</td>
-      <td class="num">${eur(ca)}</td>
+      <td class="mono">${esc(c.ninea)}</td>
+      <td class="num">${mnt(ca)}</td>
       <td class="ta-r">
         <button class="icon-btn" data-cli-edit="${c.id}" title="Modifier">✎</button>
         <button class="icon-btn danger" data-cli-suppr="${c.id}" title="Supprimer">🗑</button>
@@ -737,7 +800,7 @@ function rendreCatalogue() {
     <td>${esc(p.designation)}</td>
     <td>${esc(p.famille)}</td>
     <td>${esc(p.unite)}</td>
-    <td class="num"><strong>${eur(p.puHT)}</strong></td>
+    <td class="num"><strong>${mnt(p.puHT)}</strong></td>
     <td class="num">${qte(p.tva)} %</td>
     <td class="num">${p.stock == null ? '—' : qte(p.stock)}</td>
     <td class="ta-r">
@@ -905,7 +968,7 @@ function apercuMetre() {
     ? `<table>${lignes.map(l =>
         `<tr><td>${esc(l.designation)}</td><td>${qte(l.qte)} ${esc(unitePlurielle(l.unite, l.qte))}</td></tr>`).join('')}
        <tr><td colspan="2" style="border-top:1px solid var(--line-strong);padding-top:6px"></td></tr>
-       <tr><td><strong>Estimation HT</strong></td><td><strong>${eur(total)}</strong></td></tr></table>`
+       <tr><td><strong>Estimation HT</strong></td><td><strong>${mnt(total)}</strong></td></tr></table>`
     : '<span class="muted">Saisissez une surface.</span>';
 }
 
@@ -941,17 +1004,17 @@ function genererHTML(doc) {
 
   const identifiants = [
     s.forme,
-    s.siret ? 'SIRET ' + s.siret : '',
+    s.ninea ? 'NINEA ' + s.ninea : '',
     s.rcs ? 'RCS ' + s.rcs : '',
-    s.tvaIntra ? 'TVA ' + s.tvaIntra : ''
+    s.nif ? 'NIF ' + s.nif : ''
   ].filter(Boolean).join(' · ');
 
   const client = doc.client;
   const blocClient = [
     client.adresse,
     [client.cp, client.ville].filter(Boolean).join(' '),
-    client.siret ? 'SIRET ' + client.siret : '',
-    client.tvaIntra ? 'TVA ' + client.tvaIntra : '',
+    client.ninea ? 'NINEA ' + client.ninea : '',
+    client.nif ? 'NIF ' + client.nif : '',
     client.tel, client.email
   ].filter(Boolean).map(l => `<div>${esc(l)}</div>`).join('');
 
@@ -963,15 +1026,15 @@ function genererHTML(doc) {
         ${l.ref ? `<div class="f-ref">Réf. ${esc(l.ref)}</div>` : ''}
       </td>
       <td class="num">${qte(l.qte)} ${esc(unitePlurielle(l.unite, l.qte))}</td>
-      <td class="num">${eur(l.puHT)}</td>
+      <td class="num">${mnt(l.puHT)}</td>
       <td class="num">${nb(l.remise) ? qte(l.remise) + ' %' : '—'}</td>
       <td class="num">${qte(l.tva)} %</td>
-      <td class="num">${eur(montant)}</td>
+      <td class="num">${mnt(montant)}</td>
     </tr>`;
   }).join('');
 
   const detailTVA = t.detailTVA.map(v =>
-    `<tr><td>${qte(v.taux)} %</td><td class="num">${eur(v.base)}</td><td class="num">${eur(v.montant)}</td></tr>`).join('');
+    `<tr><td>${qte(v.taux)} %</td><td class="num">${mnt(v.base)}</td><td class="num">${mnt(v.montant)}</td></tr>`).join('');
 
   const libelleEcheance = estDevis ? 'Validité du devis' : 'Date de règlement';
 
@@ -1013,8 +1076,8 @@ function genererHTML(doc) {
     </thead>
     <tbody>
       ${lignesHTML}
-      ${t.port ? `<tr><td>Livraison / participation au transport</td><td class="num">1</td><td class="num">${eur(t.port)}</td><td class="num">—</td><td class="num">${qte(s.tvaDefaut)} %</td><td class="num">${eur(t.port)}</td></tr>` : ''}
-      ${t.consigne ? `<tr><td>Consigne palettes (remboursable au retour)</td><td class="num">1</td><td class="num">${eur(t.consigne)}</td><td class="num">—</td><td class="num">${qte(s.tvaDefaut)} %</td><td class="num">${eur(t.consigne)}</td></tr>` : ''}
+      ${t.port ? `<tr><td>Livraison / participation au transport</td><td class="num">1</td><td class="num">${mnt(t.port)}</td><td class="num">—</td><td class="num">${qte(s.tvaDefaut)} %</td><td class="num">${mnt(t.port)}</td></tr>` : ''}
+      ${t.consigne ? `<tr><td>Consigne palettes (remboursable au retour)</td><td class="num">1</td><td class="num">${mnt(t.consigne)}</td><td class="num">—</td><td class="num">${qte(s.tvaDefaut)} %</td><td class="num">${mnt(t.consigne)}</td></tr>` : ''}
     </tbody>
   </table>
 
@@ -1031,29 +1094,36 @@ function genererHTML(doc) {
     </div>
     <div class="f-totaux">
       <table>
-        <tr><td>Total HT</td><td>${eur(t.brutHT)}</td></tr>
-        ${t.remiseMontant ? `<tr><td>Remise ${qte(doc.remiseGlobale)} %</td><td>− ${eur(t.remiseMontant)}</td></tr>` : ''}
-        ${t.port ? `<tr><td>Transport HT</td><td>${eur(t.port)}</td></tr>` : ''}
-        ${t.consigne ? `<tr><td>Consigne</td><td>${eur(t.consigne)}</td></tr>` : ''}
-        <tr class="sep"><td>Net HT</td><td>${eur(t.totalHT)}</td></tr>
-        <tr><td>TVA</td><td>${eur(t.totalTVA)}</td></tr>
-        <tr class="ttc"><td>${estAvoir ? 'Total avoir TTC' : 'Total TTC'}</td><td>${eur(t.totalTTC)}</td></tr>
-        ${t.acompte ? `<tr><td>Acompte versé</td><td>− ${eur(t.acompte)}</td></tr>
-        <tr class="sep"><td><b>Net à payer</b></td><td><b>${eur(t.netAPayer)}</b></td></tr>` : ''}
+        <tr><td>Total HT</td><td>${mnt(t.brutHT)}</td></tr>
+        ${t.remiseMontant ? `<tr><td>Remise ${qte(doc.remiseGlobale)} %</td><td>− ${mnt(t.remiseMontant)}</td></tr>` : ''}
+        ${t.port ? `<tr><td>Transport HT</td><td>${mnt(t.port)}</td></tr>` : ''}
+        ${t.consigne ? `<tr><td>Consigne</td><td>${mnt(t.consigne)}</td></tr>` : ''}
+        <tr class="sep"><td>Net HT</td><td>${mnt(t.totalHT)}</td></tr>
+        <tr><td>TVA</td><td>${mnt(t.totalTVA)}</td></tr>
+        <tr class="ttc"><td>${estAvoir ? 'Total avoir TTC' : 'Total TTC'}</td><td>${mnt(t.totalTTC)}</td></tr>
+        ${t.acompte ? `<tr><td>Acompte versé</td><td>− ${mnt(t.acompte)}</td></tr>
+        <tr class="sep"><td><b>Net à payer</b></td><td><b>${mnt(t.netAPayer)}</b></td></tr>` : ''}
       </table>
     </div>
   </div>
 
   <div class="f-reglement">
     <div><b>Mode de règlement :</b> ${esc(doc.reglement)}${estDevis ? '' : ` — <b>${libelleEcheance} :</b> ${dateFr(doc.echeance)}`}</div>
-    ${s.iban ? `<div><b>Coordonnées bancaires :</b> IBAN ${esc(s.iban)}${s.bic ? ' · BIC ' + esc(s.bic) : ''}</div>` : ''}
+    ${s.compte ? `<div><b>Coordonnées bancaires :</b> ${esc(s.banque)}${s.banque ? ' — ' : ''}N° de compte ${esc(s.compte)}</div>` : ''}
     ${s.escompte ? `<div>${esc(s.escompte)}</div>` : ''}
   </div>
 
-  ${estDevis ? `<div class="f-signature">
-    <b>Bon pour accord</b> — devis valable ${esc(s.validiteDevis)} jours à compter de sa date d'émission.<br>
-    Date, signature et mention « Bon pour accord » :<br><br><br>
-  </div>` : ''}
+  <div class="f-signatures">
+    ${estDevis ? `<div class="f-signature">
+      <b>Bon pour accord</b> — devis valable ${esc(s.validiteDevis)} jours à compter de sa date d'émission.<br>
+      Date, signature et mention « Bon pour accord » du client :<br><br><br>
+    </div>` : '<div></div>'}
+    <div class="f-cachet">
+      <div class="f-cachet-titre">${esc(s.nom)}</div>
+      ${s.signature ? `<img class="f-signature-img" src="${s.signature}" alt="">` : '<div class="f-cachet-vide"></div>'}
+      ${s.signataire ? `<div class="f-cachet-nom">${esc(s.signataire)}</div>` : ''}
+    </div>
+  </div>
 
   <div class="f-mentions">${esc(identifiants)}${identifiants ? '\n' : ''}${esc(s.mentions)}</div>`;
 }
@@ -1063,8 +1133,9 @@ function genererHTML(doc) {
    ═══════════════════════════════════════════════════════════════════ */
 const CHAMPS_SOCIETE = {
   '#stNom': 'nom', '#stAdresse': 'adresse', '#stCP': 'cp', '#stVille': 'ville',
-  '#stTel': 'tel', '#stEmail': 'email', '#stSiret': 'siret', '#stRcs': 'rcs',
-  '#stTva': 'tvaIntra', '#stForme': 'forme', '#stIban': 'iban', '#stBic': 'bic',
+  '#stTel': 'tel', '#stEmail': 'email', '#stNinea': 'ninea', '#stRccm': 'rccm',
+  '#stNif': 'nif', '#stForme': 'forme', '#stBanque': 'banque', '#stCompte': 'compte',
+  '#stDevise': 'devise', '#stDecimales': 'decimales', '#stSignataire': 'signataire',
   '#stPrefFacture': 'prefixeFacture', '#stNumFacture': 'prochainFacture',
   '#stPrefDevis': 'prefixeDevis', '#stNumDevis': 'prochainDevis',
   '#stTvaDefaut': 'tvaDefaut', '#stDelai': 'delaiPaiement',
@@ -1073,15 +1144,41 @@ const CHAMPS_SOCIETE = {
 
 function remplirParametres() {
   Object.entries(CHAMPS_SOCIETE).forEach(([sel, cle]) => { $(sel).value = state.societe[cle] ?? ''; });
-  $('#logoPreview').innerHTML = state.societe.logo
-    ? `<img src="${state.societe.logo}" alt="Logo"><br><button class="btn btn-sm" id="btnSupprLogo">Retirer le logo</button>`
-    : '<span class="muted">Aucun logo.</span>';
-  const b = $('#btnSupprLogo');
+  apercuImage('#logoPreview', 'logo', 'Aucun logo chargé.', 'Retirer le logo');
+  apercuImage('#signaturePreview', 'signature', 'Aucune signature ou cachet chargé.', 'Retirer la signature');
+}
+
+/* Affiche l'image enregistrée (logo ou cachet) avec son bouton de retrait. */
+function apercuImage(selecteur, cle, texteVide, texteBouton) {
+  const zone = $(selecteur);
+  if (!zone) return;
+  zone.innerHTML = state.societe[cle]
+    ? `<img src="${state.societe[cle]}" alt=""><br><button class="btn btn-sm" data-retirer="${cle}">${texteBouton}</button>`
+    : `<span class="muted">${texteVide}</span>`;
+  const b = zone.querySelector('[data-retirer]');
   if (b) b.addEventListener('click', () => {
-    state.societe.logo = '';
-    sauver(); remplirParametres(); toast('Logo retiré');
+    state.societe[cle] = '';
+    sauver(); remplirParametres(); toast('Image retirée');
   });
 }
+
+/* Lecture d'un fichier image vers une image intégrée au document. */
+function chargerImage(input, cle) {
+  input.addEventListener('change', e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    if (f.size > 900 * 1024) { toast('Image trop lourde (900 Ko maximum)'); e.target.value = ''; return; }
+    const r = new FileReader();
+    r.onload = () => {
+      state.societe[cle] = r.result;
+      sauver(); remplirParametres(); toast('Image enregistrée');
+    };
+    r.readAsDataURL(f);
+    e.target.value = '';
+  });
+}
+chargerImage($('#stLogoFichier'), 'logo');
+chargerImage($('#stSignatureFichier'), 'signature');
 
 Object.entries(CHAMPS_SOCIETE).forEach(([sel, cle]) => {
   $(sel).addEventListener('input', () => {
@@ -1091,18 +1188,6 @@ Object.entries(CHAMPS_SOCIETE).forEach(([sel, cle]) => {
     sauver();
     $('#brandName').textContent = state.societe.nom || 'Facturation';
   });
-});
-
-$('#stLogoFichier').addEventListener('change', e => {
-  const f = e.target.files[0];
-  if (!f) return;
-  if (f.size > 900 * 1024) { toast('Image trop lourde (900 Ko max)'); return; }
-  const r = new FileReader();
-  r.onload = () => {
-    state.societe.logo = r.result;
-    sauver(); remplirParametres(); toast('Logo enregistré');
-  };
-  r.readAsDataURL(f);
 });
 
 /* ─── Sauvegardes ──────────────────────────────────────────────── */
@@ -1122,7 +1207,7 @@ $('#fileImport').addEventListener('change', e => {
       const d = JSON.parse(r.result);
       if (!d.societe || !Array.isArray(d.documents)) throw new Error('format');
       if (!confirm('Remplacer toutes les données actuelles par cette sauvegarde ?')) return;
-      state = d;
+      state = migrer(d);
       state.societe = Object.assign({}, SOCIETE_DEFAUT, state.societe);
       sauver();
       demarrer();

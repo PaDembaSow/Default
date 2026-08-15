@@ -176,6 +176,14 @@ textarea{resize:vertical;line-height:1.5}
 .sugg{display:flex;justify-content:space-between;gap:12px;padding:9px 12px;cursor:pointer;border-bottom:1px solid var(--line)}
 .sugg:last-child{border-bottom:0}
 .sugg:hover,.sugg.is-hl{background:var(--accent-soft)}
+.sugg-famille{
+  position:sticky;top:0;z-index:1;
+  display:flex;justify-content:space-between;
+  padding:6px 12px;background:var(--bg);border-bottom:1px solid var(--line);
+  font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);
+}
+.sugg-famille span{color:var(--ink-mute);font-weight:600}
+.sugg-vide{padding:14px 12px;color:var(--ink-mute);font-size:13px}
 .sugg-ref{font-size:11px;color:var(--ink-mute);font-family:ui-monospace,Menlo,monospace}
 .sugg-prix{white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums}
 
@@ -253,7 +261,16 @@ textarea{resize:vertical;line-height:1.5}
 .f-reglement{margin-top:18px;border-top:1px solid #d8dee5;padding-top:10px;font-size:10px;color:#41525f}
 .f-reglement b{color:#1a2530}
 .f-mentions{margin-top:12px;font-size:8.5px;color:#7d8b98;line-height:1.45;white-space:pre-line}
-.f-signature{margin-top:20px;border:1px dashed #c3ccd5;border-radius:6px;padding:10px 13px;width:60%;font-size:10px;color:#41525f}
+.f-signatures{display:flex;gap:20px;align-items:flex-start;margin-top:18px}
+.f-signature{
+  flex:1;border:1px dashed #c3ccd5;border-radius:6px;
+  padding:10px 13px;font-size:10px;color:#41525f;
+}
+.f-cachet{width:210px;flex:none;text-align:center;font-size:10px;color:#41525f}
+.f-cachet-titre{font-weight:600;color:#1a2530;margin-bottom:4px}
+.f-signature-img{max-width:190px;max-height:80px;object-fit:contain;display:block;margin:0 auto}
+.f-cachet-vide{height:62px;border-bottom:1px solid #c3ccd5}
+.f-cachet-nom{margin-top:4px}
 
 /* ── Modale ───────────────────────────────────────────────────── */
 .modal{position:fixed;inset:0;background:rgba(20,30,40,.45);z-index:80;display:grid;place-items:center;padding:20px}

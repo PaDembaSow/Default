@@ -129,8 +129,8 @@
           <label class="col-2">Adresse <input type="text" id="cliAdresse"></label>
           <label>Code postal <input type="text" id="cliCP"></label>
           <label>Ville <input type="text" id="cliVille"></label>
-          <label>SIRET <input type="text" id="cliSiret"></label>
-          <label>N° TVA intracom. <input type="text" id="cliTva"></label>
+          <label>NINEA <input type="text" id="cliNinea"></label>
+          <label>NIF / N° contribuable <input type="text" id="cliNif"></label>
           <label>Téléphone <input type="text" id="cliTel"></label>
           <label>E-mail <input type="email" id="cliEmail"></label>
         </div>
@@ -141,7 +141,8 @@
       <div class="card-head">
         <h2>Lignes de vente</h2>
         <div class="inline">
-          <input type="search" id="rechProduit" placeholder="Ajouter un article (réf. ou nom)… ex : BA13" autocomplete="off">
+          <input type="search" id="rechProduit" placeholder="Rechercher un article… ex : BA13, rail, enduit" autocomplete="off">
+          <button class="btn btn-sm" id="btnToutCatalogue">▾ Tout le catalogue</button>
           <button class="btn btn-sm" id="btnLigneLibre">+ Ligne libre</button>
         </div>
         <div id="suggestions" class="suggestions" hidden></div>
@@ -155,7 +156,7 @@
               <th>Désignation</th>
               <th style="width:96px">Unité</th>
               <th style="width:80px" class="ta-r">Qté</th>
-              <th style="width:100px" class="ta-r">P.U. HT</th>
+              <th style="width:110px" class="ta-r">P.U. HT</th>
               <th style="width:76px" class="ta-r">Rem. %</th>
               <th style="width:80px" class="ta-r">TVA</th>
               <th style="width:110px" class="ta-r">Total HT</th>
@@ -165,7 +166,7 @@
           <tbody></tbody>
         </table>
       </div>
-      <p class="empty" id="videLignes">Aucune ligne. Recherchez un article ci-dessus pour l'ajouter.</p>
+      <p class="empty" id="videLignes">Aucune ligne. Cliquez sur « ▾ Tout le catalogue » pour choisir un article, ou tapez son nom dans la recherche.</p>
     </div>
 
     <div class="grid-2">
@@ -176,9 +177,9 @@
         </label>
         <div class="form-grid">
           <label>Remise globale (%) <input type="number" id="docRemise" min="0" max="100" step="0.5" value="0"></label>
-          <label>Acompte versé (€) <input type="number" id="docAcompte" min="0" step="0.01" value="0"></label>
-          <label>Livraison / port HT (€) <input type="number" id="docPort" min="0" step="0.01" value="0"></label>
-          <label>Consigne palettes (€) <input type="number" id="docConsigne" min="0" step="0.01" value="0"></label>
+          <label>Acompte versé <input type="number" id="docAcompte" min="0" step="1" value="0"></label>
+          <label>Livraison / transport HT <input type="number" id="docPort" min="0" step="1" value="0"></label>
+          <label>Consigne palettes <input type="number" id="docConsigne" min="0" step="1" value="0"></label>
         </div>
       </div>
 
@@ -242,16 +243,21 @@
           <label>Ville <input type="text" id="stVille"></label>
           <label>Téléphone <input type="text" id="stTel"></label>
           <label>E-mail <input type="email" id="stEmail"></label>
-          <label>SIRET <input type="text" id="stSiret"></label>
-          <label>RCS <input type="text" id="stRcs"></label>
-          <label>N° TVA intracom. <input type="text" id="stTva"></label>
+          <label>NINEA <input type="text" id="stNinea"></label>
+          <label>RCCM <input type="text" id="stRccm"></label>
+          <label>NIF / N° contribuable <input type="text" id="stNif"></label>
           <label>Forme juridique / capital <input type="text" id="stForme"></label>
-          <label class="col-2">IBAN <input type="text" id="stIban"></label>
-          <label class="col-2">BIC <input type="text" id="stBic"></label>
-          <label class="col-2">Logo (image)
+          <label>Banque <input type="text" id="stBanque" placeholder="Ex : CBAO, Ecobank…"></label>
+          <label>N° de compte / IBAN <input type="text" id="stCompte"></label>
+          <label class="col-2">Logo du magasin (image)
             <input type="file" id="stLogoFichier" accept="image/*">
           </label>
           <div class="col-2 logo-preview" id="logoPreview"></div>
+          <label>Nom du signataire <input type="text" id="stSignataire" placeholder="Ex : M. Dembasow, Gérant"></label>
+          <label>Signature ou cachet (image)
+            <input type="file" id="stSignatureFichier" accept="image/*">
+          </label>
+          <div class="col-2 logo-preview" id="signaturePreview"></div>
         </div>
       </div>
 
@@ -263,6 +269,8 @@
           <label>Préfixe devis <input type="text" id="stPrefDevis"></label>
           <label>Prochain n° devis <input type="number" id="stNumDevis" min="1"></label>
           <label>TVA par défaut (%) <input type="number" id="stTvaDefaut" step="0.1"></label>
+          <label>Devise <input type="text" id="stDevise" placeholder="FCFA"></label>
+          <label>Décimales affichées <input type="number" id="stDecimales" min="0" max="3" step="1"></label>
           <label>Délai de paiement (jours) <input type="number" id="stDelai" min="0"></label>
           <label>Validité devis (jours) <input type="number" id="stValidite" min="0"></label>
           <label>Escompte <input type="text" id="stEscompte"></label>
