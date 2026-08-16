@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Facturation BA13 — Négoce matériaux</title>
+<link rel="stylesheet" href="assets/styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧾</text></svg>">
+</head>
+<body>
+
+<header class="topbar no-print">
+  <div class="brand">
+    <span class="brand-mark">BA</span>
+    <div>
+      <strong id="brandName">Casa Deco</strong>
+      <small>Facturation matériaux plâtrerie</small>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button class="tab is-active" data-view="documents">Documents</button>
+    <button class="tab" data-view="editeur">Édition</button>
+    <button class="tab" data-view="catalogue">Catalogue</button>
+    <button class="tab" data-view="clients">Clients</button>
+    <button class="tab" data-view="parametres">Paramètres</button>
+  </nav>
+  <div class="topbar-actions">
+    <button class="btn btn-primary" id="btnNouvelleFacture">+ Facture</button>
+    <button class="btn" id="btnNouveauDevis">+ Devis</button>
+  </div>
+</header>
+
+<main>
+
+  <!-- ═══════════ DOCUMENTS ═══════════ -->
+  <section class="view is-active no-print" id="view-documents">
+    <div class="view-head">
+      <h1>Documents</h1>
+      <div class="filters">
+        <input type="search" id="rechDoc" placeholder="Rechercher (n°, client…)">
+        <select id="filtreType">
+          <option value="">Tous les types</option>
+          <option value="facture">Factures</option>
+          <option value="devis">Devis</option>
+          <option value="acompte">Factures d'acompte</option>
+          <option value="avoir">Avoirs</option>
+        </select>
+        <select id="filtreStatut">
+          <option value="">Tous les statuts</option>
+          <option value="brouillon">Brouillon</option>
+          <option value="envoye">Envoyé</option>
+          <option value="paye">Payé</option>
+          <option value="annule">Annulé</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="card">
+      <table class="table" id="tableDocs">
+        <thead>
+          <tr>
+            <th>N°</th><th>Type</th><th>Date</th><th>Client</th>
+            <th class="ta-r">Total HT</th><th class="ta-r">Total TTC</th>
+            <th>Statut</th><th class="ta-r">Actions</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <p class="empty" id="videDocs" hidden>Aucun document. Créez une facture ou un devis pour démarrer.</p>
+    </div>
+  </section>
+
+  <!-- ═══════════ ÉDITEUR ═══════════ -->
+  <section class="view no-print" id="view-editeur">
+    <div class="view-head">
+      <h1 id="titreEditeur">Nouveau document</h1>
+      <div class="row-actions">
+        <button class="btn" id="btnMetre">📐 Calculateur de métré</button>
+        <button class="btn" id="btnApercu">Aperçu / PDF</button>
+        <button class="btn btn-primary" id="btnEnregistrer">Enregistrer</button>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>Document</h2>
+        <div class="form-grid">
+          <label>Type
+            <select id="docType">
+              <option value="facture">Facture</option>
+              <option value="devis">Devis</option>
+              <option value="acompte">Facture d'acompte</option>
+              <option value="avoir">Avoir</option>
+            </select>
+          </label>
+          <label>Numéro <input type="text" id="docNumero" placeholder="auto"></label>
+          <label>Date d'émission <input type="date" id="docDate"></label>
+          <label>Date de livraison / retrait <input type="date" id="docDateLivraison"></label>
+          <label>Échéance <input type="date" id="docEcheance"></label>
+          <label>Statut
+            <select id="docStatut">
+              <option value="brouillon">Brouillon</option>
+              <option value="envoye">Envoyé</option>
+              <option value="paye">Payé</option>
+              <option value="annule">Annulé</option>
+            </select>
+          </label>
+          <label>Règlement
+            <select id="docReglement">
+              <option>Espèces</option><option>Carte bancaire</option>
+              <option>Virement</option><option>Chèque</option>
+              <option>Compte client 30 jours</option>
+            </select>
+          </label>
+          <label>Bon de commande / chantier <input type="text" id="docReference" placeholder="Réf. chantier"></label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Client</h2>
+        <div class="form-grid">
+          <label class="col-2">Fiche client
+            <div class="inline">
+              <select id="docClient"><option value="">— Client de passage —</option></select>
+              <button class="btn btn-sm" id="btnNouveauClient">+ Nouveau</button>
+            </div>
+          </label>
+          <label class="col-2">Nom / Raison sociale <input type="text" id="cliNom"></label>
+          <label class="col-2">Adresse <input type="text" id="cliAdresse"></label>
+          <label>Code postal <input type="text" id="cliCP"></label>
+          <label>Ville <input type="text" id="cliVille"></label>
+          <label>NINEA <input type="text" id="cliNinea"></label>
+          <label>NIF / N° contribuable <input type="text" id="cliNif"></label>
+          <label>Téléphone <input type="text" id="cliTel"></label>
+          <label>E-mail <input type="email" id="cliEmail"></label>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Lignes de vente</h2>
+        <div class="inline">
+          <input type="search" id="rechProduit" placeholder="Rechercher un article… ex : BA13, rail, enduit" autocomplete="off">
+          <button class="btn btn-sm" id="btnToutCatalogue">▾ Tout le catalogue</button>
+          <button class="btn btn-sm" id="btnLigneLibre">+ Ligne libre</button>
+        </div>
+        <div id="suggestions" class="suggestions" hidden></div>
+      </div>
+
+      <div class="table-scroll">
+        <table class="table table-lignes" id="tableLignes">
+          <thead>
+            <tr>
+              <th style="width:96px">Réf.</th>
+              <th>Désignation</th>
+              <th style="width:96px">Unité</th>
+              <th style="width:80px" class="ta-r">Qté</th>
+              <th style="width:110px" class="ta-r">P.U. HT</th>
+              <th style="width:76px" class="ta-r">Rem. %</th>
+              <th style="width:80px" class="ta-r">TVA</th>
+              <th style="width:110px" class="ta-r">Total HT</th>
+              <th style="width:40px"></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="empty" id="videLignes">Aucune ligne. Cliquez sur « ▾ Tout le catalogue » pour choisir un article, ou tapez son nom dans la recherche.</p>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>Notes & conditions</h2>
+        <label class="block">Note visible sur le document
+          <textarea id="docNotes" rows="4" placeholder="Ex : Marchandise à retirer au dépôt sous 8 jours."></textarea>
+        </label>
+        <div class="form-grid">
+          <label>Remise globale (%) <input type="number" id="docRemise" min="0" max="100" step="0.5" value="0"></label>
+          <label>Acompte encaissé au comptoir <input type="number" id="docAcompte" min="0" step="1" value="0"></label>
+          <label>Livraison / transport HT <input type="number" id="docPort" min="0" step="1" value="0"></label>
+          <label>Consigne palettes <input type="number" id="docConsigne" min="0" step="1" value="0"></label>
+        </div>
+      </div>
+
+      <div class="card totaux" id="cardTotaux"></div>
+    </div>
+  </section>
+
+  <!-- ═══════════ CATALOGUE ═══════════ -->
+  <section class="view no-print" id="view-catalogue">
+    <div class="view-head">
+      <h1>Catalogue</h1>
+      <div class="filters">
+        <input type="search" id="rechCatalogue" placeholder="Rechercher un article…">
+        <select id="filtreFamille"><option value="">Toutes les familles</option></select>
+        <button class="btn" id="btnRestaurerCatalogue">Restaurer le catalogue type</button>
+        <button class="btn btn-primary" id="btnNouveauProduit">+ Article</button>
+      </div>
+    </div>
+    <div class="card">
+      <table class="table" id="tableCatalogue">
+        <thead>
+          <tr><th>Réf.</th><th>Désignation</th><th>Famille</th><th>Unité</th>
+              <th class="ta-r">P.U. HT</th><th class="ta-r">TVA</th><th class="ta-r">Stock</th><th class="ta-r">Actions</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ═══════════ CLIENTS ═══════════ -->
+  <section class="view no-print" id="view-clients">
+    <div class="view-head">
+      <h1>Clients</h1>
+      <div class="filters">
+        <input type="search" id="rechClient" placeholder="Rechercher un client…">
+        <button class="btn btn-primary" id="btnAjouterClient">+ Client</button>
+      </div>
+    </div>
+    <div class="card">
+      <table class="table" id="tableClients">
+        <thead>
+          <tr><th>Nom</th><th>Type</th><th>Ville</th><th>Téléphone</th><th>SIRET</th>
+              <th class="ta-r">CA HT</th><th class="ta-r">Actions</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ═══════════ PARAMÈTRES ═══════════ -->
+  <section class="view no-print" id="view-parametres">
+    <div class="view-head"><h1>Paramètres</h1></div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>Identité du magasin</h2>
+        <div class="form-grid">
+          <label class="col-2">Raison sociale <input type="text" id="stNom"></label>
+          <label class="col-2">Adresse <input type="text" id="stAdresse"></label>
+          <label>Code postal <input type="text" id="stCP"></label>
+          <label>Ville <input type="text" id="stVille"></label>
+          <label>Téléphone <input type="text" id="stTel"></label>
+          <label>E-mail <input type="email" id="stEmail"></label>
+          <label>NINEA <input type="text" id="stNinea"></label>
+          <label>RCCM <input type="text" id="stRccm"></label>
+          <label>NIF / N° contribuable <input type="text" id="stNif"></label>
+          <label>Forme juridique / capital <input type="text" id="stForme"></label>
+          <label>Banque <input type="text" id="stBanque" placeholder="Ex : CBAO, Ecobank…"></label>
+          <label>N° de compte / IBAN <input type="text" id="stCompte"></label>
+          <label class="col-2">Logo du magasin (image)
+            <input type="file" id="stLogoFichier" accept="image/*">
+          </label>
+          <div class="col-2 logo-preview" id="logoPreview"></div>
+          <label>Nom du signataire <input type="text" id="stSignataire" placeholder="Ex : M. Dembasow, Gérant"></label>
+          <label>Signature ou cachet (image)
+            <input type="file" id="stSignatureFichier" accept="image/*">
+          </label>
+          <div class="col-2 logo-preview" id="signaturePreview"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Facturation</h2>
+        <div class="form-grid">
+          <label>Préfixe facture <input type="text" id="stPrefFacture"></label>
+          <label>Prochain n° facture <input type="number" id="stNumFacture" min="1"></label>
+          <label>Préfixe devis <input type="text" id="stPrefDevis"></label>
+          <label>Prochain n° devis <input type="number" id="stNumDevis" min="1"></label>
+          <label>Préfixe acompte <input type="text" id="stPrefAcompte"></label>
+          <label>Prochain n° acompte <input type="number" id="stNumAcompte" min="1"></label>
+          <label>TVA par défaut (%) <input type="number" id="stTvaDefaut" step="0.1"></label>
+          <label>Devise <input type="text" id="stDevise" placeholder="FCFA"></label>
+          <label>Décimales affichées <input type="number" id="stDecimales" min="0" max="3" step="1"></label>
+          <label>Délai de paiement (jours) <input type="number" id="stDelai" min="0"></label>
+          <label>Validité devis (jours) <input type="number" id="stValidite" min="0"></label>
+          <label>Escompte <input type="text" id="stEscompte"></label>
+        </div>
+        <label class="block">Mentions légales bas de page
+          <textarea id="stMentions" rows="5"></textarea>
+        </label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Données</h2>
+      <p class="muted">Les données sont enregistrées dans ce navigateur. Exportez régulièrement une sauvegarde.</p>
+      <div class="row-actions">
+        <button class="btn" id="btnExportJson">Exporter la sauvegarde (JSON)</button>
+        <button class="btn" id="btnImportJson">Importer une sauvegarde</button>
+        <button class="btn" id="btnExportCsv">Exporter les documents (CSV)</button>
+        <button class="btn btn-danger" id="btnReset">Tout effacer</button>
+        <input type="file" id="fileImport" accept="application/json" hidden>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- ═══════════ APERÇU IMPRIMABLE ═══════════ -->
+<div class="overlay" id="overlayApercu" hidden>
+  <div class="overlay-bar no-print">
+    <button class="btn" id="btnFermerApercu">← Retour</button>
+    <span id="apercuTitre"></span>
+    <button class="btn btn-primary" id="btnImprimer">Imprimer / Enregistrer en PDF</button>
+  </div>
+  <div class="page-wrap"><div class="page" id="apercu"></div></div>
+</div>
+
+<!-- ═══════════ MODALE ═══════════ -->
+<div class="modal" id="modal" hidden>
+  <div class="modal-box">
+    <div class="modal-head"><h3 id="modalTitre"></h3><button class="icon-btn" id="modalFermer">✕</button></div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-foot">
+      <button class="btn" id="modalAnnuler">Annuler</button>
+      <button class="btn btn-primary" id="modalValider">Valider</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="assets/catalogue.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
