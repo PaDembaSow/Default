@@ -1,0 +1,109 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Clair • Trésorerie</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:#162843;font:15px Segoe UI, sans-serif}main{max-width:1100px;margin:auto;padding:24px}header,nav,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{padding-bottom:20px;border-bottom:1px solid #dae1eb}b{font-size:24px;margin-right:auto}b span,.plus{color:#007962}.minus{color:#b53a31}h1{margin:36px auto 24px 0;font-size:29px}button,input,select{font:inherit;border:1px solid #dae1eb;background:white;color:inherit;border-radius:9px;padding:10px 13px;max-width:100%}button{cursor:pointer;font-weight:600}button:hover{border-color:#008874}.primary{background:#007962;color:white;border:none;padding:13px 19px}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(218px,1fr));gap:15px;margin:10px 0 24px}article,aside,dialog{border:1px solid #e1e6ee;background:white;border-radius:17px;padding:22px;overflow:auto}article:first-child{background:#152e4a;color:white}strong{display:block;font-size:clamp(20px,2.4vw,29px);margin-top:12px;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;margin-top:18px}td,th{padding:14px 8px;text-align:left;border-bottom:1px solid #edf0f5;overflow-wrap:anywhere;min-width:95px}th,footer,small{color:#56667c;font-size:13px}td:nth-child(4),th:nth-child(4){text-align:right;white-space:nowrap;font-weight:bold}td:last-child{text-align:right}h2{margin:6px auto 6px 0;font-size:20px}p{text-align:center;padding:25px}footer{margin-top:22px}dialog{width:430px;color:inherit}dialog::backdrop{background:#10233b80}label{display:grid;gap:5px;margin:14px 0}footer span{margin-right:auto}@media print{button,input,footer,dialog{display:none}aside{overflow:visible}main{padding:0}}
+</style>
+<main><header><b><span>◩</span> Clair</b> Devise <select id="unit"><option>XOF</option><option>EUR</option><option>USD</option><option>GNF</option><option>XAF</option><option>MAD</option><option>CAD</option></select><button id="add" class="primary">＋ Nouvelle opération</button></header>
+<nav><h1>Trésorerie</h1><select id="month" aria-label="Période"></select></nav>
+<section><article>Solde de la sélection<strong id="net"></strong></article><article>↙ Recettes<strong class="plus" id="income"></strong></article><article>↗ Dépenses<strong class="minus" id="expense"></strong></article></section>
+<aside><nav><h2>Journal</h2><input type="search" id="search" placeholder="Libellé ou catégorie"><button id="csv">↓ CSV</button><button onclick="print()">Imprimer</button></nav>
+<table><thead><tr><th>Date</th><th>Libellé</th><th>Catégorie</th><th>Montant</th><th></th></tr></thead><tbody id="rows"></tbody></table><p id="empty">Ajoute une opération pour commencer.</p></aside>
+<footer><span>Stockage local dans ce navigateur • Sauvegarde régulièrement tes données.</span><button id="save">Sauvegarder</button><button id="restore">Restaurer</button><input hidden type="file" id="file" accept=".json"></footer></main>
+<dialog id="box"><form id="entry"><h2 id="heading"></h2>
+<label>Type<select id="kind"><option value="1">Recette</option><option value="-1">Dépense</option></select></label>
+<label>Date<input type="date" id="day" required max="9999-12-31"></label>
+<label>Libellé<input id="memo" required maxlength="120" placeholder="Ex. Facture 012"></label>
+<label>Catégorie<input id="cat" list="cats" required maxlength="50"></label><datalist id="cats"><option>Ventes</option><option>Services</option><option>Achats</option><option>Transport</option><option>Loyer</option><option>Salaires</option></datalist>
+<label id="amountLabel"><span></span><input id="amount" inputmode="decimal" required></label>
+<nav><button type="button" id="remove" class="minus">Supprimer</button><button type="button" onclick="document.querySelector('dialog').close()">Annuler</button><button class="primary">Enregistrer</button></nav></form></dialog>
+<script>
+'use strict'
+const $=id=>document.getElementById(id), key='clair.v1',unit=$('unit'),month=$('month'),box=$('box')
+const codes=Array.from(unit.options,o=>o.value)
+let raw=localStorage.getItem(key),db=JSON.parse(raw||'{"unit":"XOF","items":[]}'),visible=[],editing
+function scale(code){return ['XOF','XAF','GNF'].includes(code)?1:100}
+function parseMoney(s,k){
+ s=s.trim().replace(',','.')
+ if(!(k===1?/^\d+$/:/^\d+(\.\d{1,2})?$/).test(s))return 0
+ return Math.round(Number(s)*k)
+}
+function valid(d){
+ let total=0
+ return codes.includes(d.unit)&&Array.isArray(d.items)&&d.items.every(x=>
+ typeof x.date==='string'&&/^\d{4}-\d\d-\d\d$/.test(x.date)&&new Date(x.date).toISOString().slice(0,10)===x.date&&
+ typeof x.label==='string'&&x.label.trim()&&x.label.length<=120&&typeof x.category==='string'&&x.category.trim()&&x.category.length<=50&&
+ Number.isSafeInteger(x.value)&&x.value!==0&&(total+=Math.abs(x.value))<=1e15)
+}
+function commit(next){
+ try{
+ if(!valid(next))throw Error('Vérifie les champs et le montant.')
+ if(localStorage.getItem(key)!==raw)throw Error('Journal modifié ailleurs. Recharge la page.')
+ let data=JSON.stringify(next)
+ localStorage.setItem(key,data)
+ raw=data;db=next;return true
+ }catch(e){alert('Enregistrement impossible. '+e.message);return false}
+}
+function render(){
+ unit.value=db.unit;unit.disabled=!!db.items.length
+ const old=month.value
+ month.replaceChildren(new Option('Toutes les périodes',''))
+ for(let m of [...new Set(db.items.map(x=>x.date.slice(0,7)))].sort().reverse())
+ month.add(new Option(new Date(m+'-01T12:00').toLocaleDateString('fr',{month:'long',year:'numeric'}),m))
+ month.value=old; if(month.selectedIndex<0)month.selectedIndex=0
+ const q=$('search').value.trim().toLowerCase()
+ visible=db.items.filter(x=>x.date.startsWith(month.value)&&(x.label+' '+x.category).toLowerCase().includes(q)).sort((a,b)=>b.date.localeCompare(a.date))
+ const fmt=n=>(n/scale(db.unit)).toLocaleString('fr-FR',{style:'currency',currency:db.unit})
+ let plus=0,minus=0
+ $('rows').replaceChildren()
+ for(let x of visible){
+ if(x.value>0)plus+=x.value;else minus-=x.value
+ let row=$('rows').insertRow()
+ for(let t of [x.date.split('-').reverse().join('/'),x.label,x.category,fmt(x.value)])row.insertCell().textContent=t
+ row.cells[3].className=x.value>0?'plus':'minus'
+ let btn=document.createElement('button');btn.textContent='Modifier';btn.onclick=()=>openEntry(x);row.insertCell().append(btn)
+ }
+ $('empty').hidden=!!visible.length
+ $('empty').textContent=db.items.length?'Aucune opération pour ces filtres.':'Ajoute une opération pour commencer.'
+ $('income').textContent=fmt(plus);$('expense').textContent=fmt(minus);$('net').textContent=fmt(plus-minus)
+}
+function openEntry(x){
+ editing=x
+ $('heading').textContent=x?'Modifier l’opération':'Nouvelle opération'
+ $('remove').hidden=!x
+ $('day').value=x?.date||new Date().toLocaleDateString('sv-SE')
+ $('memo').value=x?.label||'';$('cat').value=x?.category||''
+ $('kind').value=x?.value<0?'-1':'1'
+ $('amountLabel').firstElementChild.textContent='Montant en '+db.unit
+ $('amount').value=x?Math.abs(x.value)/scale(db.unit):''
+ box.showModal()
+}
+function finish(items){
+ if(commit({...db,items})){box.close();month.value='';$('search').value='';render()}
+}
+$('entry').onsubmit=e=>{
+ e.preventDefault()
+ let value=parseMoney($('amount').value,scale(db.unit))*Number($('kind').value)
+ if(!value)return alert(scale(db.unit)===1?'Saisis un entier positif.':'Saisis un montant positif avec deux décimales au maximum.')
+ finish([...db.items.filter(i=>i!==editing),{date:$('day').value,label:$('memo').value.trim(),category:$('cat').value.trim(),value}])
+}
+$('remove').onclick=()=>{if(confirm('Supprimer cette opération ?'))finish(db.items.filter(i=>i!==editing))}
+$('add').onclick=()=>openEntry(null)
+unit.onchange=()=>{commit({...db,unit:unit.value});render()}
+month.onchange=$('search').oninput=render
+function download(name,data){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+const quote=s=>'"'+(/^[\s]*[=+@-]/.test(s)?"'":"")+s.replaceAll('"','""')+'"'
+$('csv').onclick=()=>download('journal.csv','\uFEFFDate;Libellé;Catégorie;Montant;Devise\r\n'+visible.map(x=>[x.date,quote(x.label),quote(x.category),String(x.value/scale(db.unit)).replace('.',','),db.unit].join(';')).join('\r\n'))
+$('save').onclick=()=>download('clair-'+Date.now()+'.json',JSON.stringify(db))
+$('restore').onclick=()=>$('file').click()
+$('file').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return
+ e.target.value=''
+ try{
+ const d=JSON.parse(await f.text())
+ if(!valid(d))throw Error()
+ if(confirm('Remplacer le journal actuel par '+d.items.length+' opérations en '+d.unit+' ?')&&commit(d)){month.value='';$('search').value='';render()}
+ }catch{alert('Sauvegarde invalide.')}
+}
+render()
+</script></html>
