@@ -12,7 +12,7 @@ td small{font-size:12px}td:first-child{white-space:nowrap}#count{margin-right:au
 @media(max-width:680px){main{padding:12px}section{grid-template-columns:1fr 1fr;gap:8px}article:first-child{grid-column:1/-1}article,aside{padding:12px}strong{font-size:18px}#bars div{grid-template-columns:1fr 1fr}progress{grid-row:2;grid-column:1/-1}h1{font-size:24px}#add{width:100%}}
 @media print{#intro,#filters,header select,td:last-child,th:last-child{display:none}article:first-child{color:black}td,th{min-width:0}tr{break-inside:avoid}}
 </style>
-<main><header><b><span>◩</span> Clair Compta</b><button id="help">? Guide pratique</button> Devise <select id="unit"><option>XOF</option><option>EUR</option><option>USD</option><option>GNF</option><option>XAF</option><option>MAD</option><option>CAD</option></select><button id="add" class="primary">＋ Nouvelle opération</button></header>
+<main><header><b><span>◩</span> Clair Compta</b><button id="popup">↗ Fenêtre séparée</button><button id="help">? Guide pratique</button> Devise <select id="unit"><option>XOF</option><option>EUR</option><option>USD</option><option>GNF</option><option>XAF</option><option>MAD</option><option>CAD</option></select><button id="add" class="primary">＋ Nouvelle opération</button></header>
 <nav><h1>Trésorerie</h1><select id="month" aria-label="Période"></select></nav>
 <div id="intro"><b style="font-size:16px">Pour commencer</b> · Choisis ta devise, puis clique sur « Nouvelle opération ». Enregistre uniquement les sommes déjà reçues ou payées. La devise reste fixe tant que le journal contient des opérations.</div><section><article>Variation de trésorerie<strong id="net"></strong></article><article>↙ Recettes<strong class="plus" id="income"></strong></article><article>↗ Dépenses<strong class="minus" id="expense"></strong></article></section>
 <aside id="analysis"><nav><h2>Dépenses par catégorie</h2><small>Part des dépenses sélectionnées</small></nav><div id="bars"></div></aside>
@@ -28,7 +28,7 @@ td small{font-size:12px}td:first-child{white-space:nowrap}#count{margin-right:au
 <details><summary>Comment retrouver ou corriger un paiement ?</summary><div>Choisis un mois en haut, puis filtre le journal par type, catégorie ou paiement. La recherche accepte aussi une référence. « Tout afficher » retire tous les filtres. Clique sur Modifier pour corriger, supprimer ou dupliquer une ligne. La copie prend la date du jour et une référence vide. Vérifie avant d’enregistrer.</div></details>
 <details><summary>Comment exporter et sauvegarder ?</summary><div>CSV et Imprimer reprennent la sélection. Pour un PDF, choisis « Enregistrer au format PDF » dans la fenêtre d’impression. Sauvegarder télécharge le journal complet au format JSON. Conserve-le en lieu sûr, hors de GitHub. Restaurer remplace toutes les opérations, y compris celles masquées par les filtres.</div></details>
 <details><summary>Pourquoi mon journal est-il vide dans une autre fenêtre ?</summary><div>Les données dépendent du navigateur, du profil et du chemin du fichier. Depuis l’ancienne fenêtre, clique sur Sauvegarder. Dans la nouvelle, utilise Restaurer et sélectionne le fichier JSON. Les fenêtres ne synchronisent pas les données entre profils. Évite la navigation privée.</div></details>
-<details><summary>Comment ouvrir une fenêtre indépendante ?</summary><div>Sous Windows, double-clique sur Clair.cmd dans le dossier de l’application. Garde index.html à côté. Le lanceur utilise Chrome ou, à défaut, Edge. Tu peux créer un raccourci du lanceur sur ton bureau.</div></details></dialog>
+<details><summary>Comment ouvrir une fenêtre indépendante ?</summary><div>Clique sur « Fenêtre séparée » dans la barre du haut. Si ton navigateur bloque cette ouverture, autorise les fenêtres pop-up pour Clair. Sous Windows, double-clique sur Clair.cmd dans le dossier de l’application. Garde index.html à côté. Le lanceur utilise Chrome ou, à défaut, Edge. Tu peux créer un raccourci du lanceur sur ton bureau.</div></details></dialog>
 <dialog id="box"><form id="entry"><h2 id="heading"></h2>
 <label>Type<select id="kind"><option value="1">Recette</option><option value="-1">Dépense</option></select><small id="tip"></small></label>
 <label>Date<input type="date" id="day" required max="9999-12-31"></label>
@@ -57,6 +57,18 @@ function resetView(){
  render()
 }
 $('clear').onclick=resetView
+$('popup').hidden=location.hash==='#fenetre'
+$('popup').onclick=()=>{
+ const child=window.open(location.href.split('#')[0]+'#fenetre','ClairCompta','popup=yes,width=1150,height=830,resizable=yes,scrollbars=yes')
+ if(child)child.focus()
+ else alert('Autorise les fenêtres pop-up pour Clair ou utilise Clair.cmd sous Windows.')
+}
+window.addEventListener('storage',event=>{
+ if(event.key===key&&event.newValue!==raw){
+ if(box.open)alert('Le journal a changé dans une autre fenêtre. Recharge la page avant de saisir à nouveau cette opération.')
+ else location.reload()
+ }
+})
 $('help').onclick=()=>$('guide').showModal()
 $('kind').onchange=()=>$('tip').textContent=$('kind').value==='1'?'Somme reçue, par exemple une vente encaissée.':'Somme versée, par exemple un loyer payé.'
 $('duplicate').onclick=()=>{
